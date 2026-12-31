@@ -63,6 +63,9 @@ $label=Add-Control Label '每日播放时段（如 08:00-22:00，留空为全天
 $hours=Add-Control TextBox
 $label=Add-Control Label '每日休息时段（如 12:00-13:00，留空为无休息）'
 $rest=Add-Control TextBox
+$mute=Add-Control CheckBox '此路视频静音'
+$awake=Add-Control CheckBox '防止电脑自动睡眠和关闭显示器（含定时等待和休息）'
+$awake.IsChecked=$true
 $auto=Add-Control CheckBox 'Windows 登录后自动启动此路'
 $play=Add-Control Button '保存设置并开始 / 等待定时播放'
 $stop=Add-Control Button '停止此路播放'
@@ -87,7 +90,14 @@ function Stop-Video {
  }
 }
 function Halt {
+ if($script:holdingPower){
+  [DisplayPosition]::KeepAwake($false)
+  $script:holdingPower=$false
+ }
  $script:armed=$false
+ Hide-Playback
+}
+function Hide-Playback {
  $timer.Stop()
  Stop-Video
  $output.Content=$null
@@ -100,7 +110,7 @@ function Show-Item {
  if([IO.Path]::GetExtension($path) -match '^\.(mp4|wmv|avi|mov|m4v|mkv|webm|ts|mpg|mpeg)$'){
   $output.Content=$null
   $handle=([Windows.Interop.WindowInteropHelper]::new($output)).Handle
-  $script:video=[PortableVideo]::new($path,$handle.ToInt64())
+  $script:video=[PortableVideo]::new($path,$handle.ToInt64(),[bool]$mute.IsChecked)
   $videoClock.Start()
  }else{
   $img=New-Object Windows.Controls.Image
@@ -223,7 +233,7 @@ function Apply-Schedule {
  $minute=$now.Hour*60+$now.Minute
  $allowed=(!$script:playRange -or (In-Range $minute $script:playRange)) -and (!$script:restRange -or !(In-Range $minute $script:restRange))
  if(!$allowed){
-  if($output.IsVisible){Halt;$script:armed=$true}
+  if($output.IsVisible){Hide-Playback}
   return
  }
  if($output.IsVisible){return}
@@ -246,6 +256,10 @@ function Arm {
  $page=[int]$pageNumber.Text
  if($page -lt 1 -or $page -gt $list.Items[$row].Count){throw '起播页超出选中文件的页数'}
  $script:index=(Row-Start $row)+$page-1
+ if($awake.IsChecked){
+  [DisplayPosition]::KeepAwake($true)
+  $script:holdingPower=$true
+ }
  $script:armed=$true
 }
 $play.Add_Click({
@@ -260,7 +274,7 @@ $play.Add_Click({
     $target
    }
   })
-  $state=@{pages=$portable;rows=@(foreach($r in $list.Items){@{name=$r.Name;count=$r.Count}});screen=$screen.SelectedItem;seconds=$duration.Text;hours=$hours.Text;rest=$rest.Text;single=[bool]$single.IsChecked;index=$script:index;auto=[bool]$auto.IsChecked}
+  $state=@{pages=$portable;rows=@(foreach($r in $list.Items){@{name=$r.Name;count=$r.Count}});screen=$screen.SelectedItem;seconds=$duration.Text;hours=$hours.Text;rest=$rest.Text;single=[bool]$single.IsChecked;index=$script:index;auto=[bool]$auto.IsChecked;mute=[bool]$mute.IsChecked;awake=[bool]$awake.IsChecked}
   $state | ConvertTo-Json -Depth 6 | Set-Content "$config.tmp" -Encoding UTF8
   if(Test-Path $config){[IO.File]::Replace("$config.tmp",$config,"$config.bak")}else{[IO.File]::Move("$config.tmp",$config)}
   $link=Join-Path ([Environment]::GetFolderPath('Startup')) "Touping-$Channel.lnk"
@@ -273,7 +287,16 @@ $play.Add_Click({
   Apply-Schedule
  }catch{Halt;[void][Windows.MessageBox]::Show($_.Exception.Message)}
 })
-Add-Type 'using System; using System.Runtime.InteropServices; public class DisplayPosition { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after,int x,int y,int w,int height,uint flags); }'
+Add-Type 'using System; using System.Runtime.InteropServices; public class DisplayPosition {
+ [DllImport("kernel32.dll")]
+ static extern uint SetThreadExecutionState(uint flags);
+ public static void KeepAwake(bool enabled) {
+  const uint continuous = 0x80000000, systemRequired = 1, displayRequired = 2;
+  uint flags = enabled ? continuous | systemRequired | displayRequired : continuous;
+  if (SetThreadExecutionState(flags) == 0)
+   throw new InvalidOperationException("Windows 无法更新防休眠设置。");
+ }
+ [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after,int x,int y,int w,int height,uint flags); }'
 $stop.Add_Click({Halt})
 $window.Add_Closed({$script:closing=$true;Halt;$output.Close()})
 $clock=New-Object Windows.Threading.DispatcherTimer
@@ -310,6 +333,8 @@ $window.Add_ContentRendered({
    $rest.Text=$state.rest
    $duration.Text=$state.seconds
    $single.IsChecked=$state.single
+   $mute.IsChecked=[bool]$state.mute
+   if($null -ne $state.awake){$awake.IsChecked=[bool]$state.awake}
    $auto.IsChecked=$state.auto
    if($state.auto){Arm}
   }catch{Halt;[void][Windows.MessageBox]::Show($_.Exception.Message)}

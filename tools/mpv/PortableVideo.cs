@@ -18,11 +18,12 @@ public sealed class PortableVideo : IDisposable {
     public static void Load(string path) {
         if(LoadLibrary(path)==IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
     }
-    public PortableVideo(string path, long window) {
+    public PortableVideo(string path, long window, bool muted) {
         handle=mpv_create();
         if(handle==IntPtr.Zero) throw new InvalidOperationException("mpv_create");
         try {
             Check(mpv_set_option_string(handle,"wid",window.ToString()));
+            Check(mpv_set_option_string(handle,"mute",muted ? "yes" : "no"));
             Check(mpv_initialize(handle));
             var args=new IntPtr[3];
             try {

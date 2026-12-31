@@ -49,7 +49,17 @@ git lfs pull
 - **Start on a specific page.** Select a document, enter its starting page under **起播页**, then save and start playback. Enter 3 to play from page 3 onward. Enable **单项播放** to hold page 3 on screen.
 - **Remove several files.** In the playlist, Ctrl-click individual rows, Shift-click a range, or press Ctrl+A to select all. Click **移除选中文件** to remove the selection. Removing a document removes all its pages from the playlist and preserves the original file.
 
-The playlist loops by default. Select **单项播放** to hold one page or repeat one clip. Both channels use the system default audio output. Per-channel audio routing is currently unavailable.
+The playlist loops by default. Select **单项播放** to hold one page or repeat one clip.
+
+### Mute and sleep prevention in v1.2.0
+
+Configure A and B separately. Click **保存设置并开始 / 等待定时播放** to apply and save the options for the next launch.
+
+- **此路视频静音** mutes the selected channel. It defaults to off. To hear only A, mute B. Both channels share the default Windows audio output.
+- **防止电脑自动睡眠和关闭显示器** keeps Windows and the display awake by default during playback, scheduled waits and breaks. Stopping or closing a channel releases its request. The other channel can still keep the PC awake.
+- **Laptop lid**. To play with the lid closed, set the plugged-in lid action to **Do nothing** in Windows Power Options.
+
+To upgrade from an older ZIP, close the player, extract the full new package to a separate folder and copy over your old `PlayerData` folder. If you use automatic startup, save the affected channels again from the new folder.
 
 ## Scheduling and sign-in
 
